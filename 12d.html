@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12D Треугольник Серпинского</title>
+<style>
+body{margin:0;padding:0;background:#111;color:#fff;font-family:system-ui,-apple-system,sans-serif;overflow:hidden}
+#container{width:100vw;height:100vh;display:flex;flex-direction:column}
+#header{padding:1rem;text-align:center;background:#000;border-bottom:2px solid #333}
+#header h1{margin:0;font-size:1.5rem}
+#header p{margin:.2rem 0;color:#aaa;font-size:.9rem}
+#content{flex:1;display:flex}
+#canvas-container{flex:1;position:relative}
+#controls{width:300px;background:#1a1a1a;padding:1rem;overflow-y:auto;border-left:2px solid #333}
+#canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+.control-group{margin-bottom:1.5rem}
+.control-group h3{margin-top:0;margin-bottom:.7rem;color:#4af;font-size:1rem}
+.slider-container{margin-bottom:.8rem}
+.slider-label{display:flex;justify-content:space-between;margin-bottom:.3rem;font-size:.9rem}
+.slider-label span{color:#8cf}
+input[type=range]{width:100%;height:6px;background:#333;border-radius:3px;outline:none}
+input[type=range]::-webkit-slider-thumb{width:18px;height:18px;background:#4af;border-radius:50%;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;background:#4af;border-radius:50%;cursor:pointer}
+#info{position:absolute;bottom:1rem;left:1rem;background:rgba(0,0,0,.7);padding:.7rem;border-radius:5px;font-size:.85rem}
+#info div{margin:.2rem 0}
+.button{background:#2a2;color:#fff;border:none;padding:.5rem 1rem;border-radius:4px;cursor:pointer;font-weight:bold;margin-top:.5rem;width:100%}
+.button:hover{background:#3c3}
+.button.reset{background:#a22}
+.button.reset:hover{background:#c33}
+</style>
+</head>
+<body>
+<div id="container">
+<div id="header">
+<h1>12D Треугольник Серпинского</h1>
+<p>2D проекция с вращением в 12-мерном пространстве</p>
+</div>
+<div id="content">
+<div id="canvas-container">
+<canvas id="canvas"></canvas>
+<div id="info">
+<div>Глубина: <span id="depth-value">5</span></div>
+<div>Точек: <span id="points-value">0</span></div>
+<div>Вращение: <span id="rotation-status">Активно</span></div>
+</div>
+</div>
+<div id="controls">
+<div class="control-group">
+<h3>Плоскости вращения</h3>
+<div class="slider-container">
+<div class="slider-label"><span>XY</span><span id="xy-value">0°</span></div>
+<input type="range" id="xy" min="0" max="360" value="0">
+</div>
+<div class="slider-container">
+<div class="slider-label"><span>XZ</span><span id="xz-value">0°</span></div>
+<input type="range" id="xz" min="0" max="360" value="0">
+</div>
+<div class="slider-container">
+<div class="slider-label"><span>XW</span><span id="xw-value">0°</span></div>
+<input type="range" id="xw" min="0" max="360" value="0">
+</div>
+<div class="slider-container">
+<div class="slider-label"><span>XV</span><span id="xv-value">0°</span></div>
+<input type="range" id="xv" min="0" max="360" value="0">
+</div>
+<div class="slider-container">
+<div class="slider-label"><span>XU</span><span id="xu-value">0°</span></div>
+<input type="range" id="xu" min="0" max="360" value="0">
+</div>
+<div class="slider-container">
+<div class="slider-label"><span>XT</span><span id="xt-value">0°</span></div>
+<input type="range" id="xt" min="0" max="360" value="0">
+</div>
+</div>
+<div class="control-group">
+<h3>Параметры визуализации</h3>
+<div class="slider-container">
+<div class="slider-label"><span>Глубина</span><span id="depth-slider-value">5</span></div>
+<input type="range" id="depth" min="3" max="7" value="5">
+</div>
+<div class="slider-container">
+<div class="slider-label"><span>Масштаб</span><span id="scale-value">100%</span></div>
+<input type="range" id="scale" min="10" max="200" value="100">
+</div>
+<div class="slider-container">
+<div class="slider-label"><span>Скорость вращения</span><span id="speed-value">0.5</span></div>
+<input type="range" id="speed" min="0" max="100" value="50">
+</div>
+</div>
+<button class="button" id="toggle-rotation">Пауза вращения</button>
+<button class="button reset" id="reset">Сбросить вращение</button>
+</div>
+</div>
+</div>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+const DIMENSIONS=12;
+let width,height,scale=1,depth=5,points=[],angles=new Array(DIMENSIONS-1).fill(0),autoRotate=true,rotationSpeed=.005,rotationMatrix=createIdentityMatrix(DIMENSIONS);
+
+function resizeCanvas(){width=canvas.parentElement.clientWidth;height=canvas.parentElement.clientHeight;canvas.width=width;canvas.height=height;generatePoints();}
+window.addEventListener('resize',resizeCanvas);
+
+function initControls(){
+const sliders={},angleValues={};
+const planeNames=['xy','xz','xw','xv','xu','xt'];
+planeNames.forEach((name,i)=>{
+sliders[name]=document.getElementById(name);
+angleValues[name]=document.getElementById(name+'-value');
+sliders[name].addEventListener('input',updateFromSliders);
+angles[i]=parseInt(sliders[name].value)*Math.PI/180;
+});
+sliders.depth=document.getElementById('depth');
+sliders.scale=document.getElementById('scale');
+sliders.speed=document.getElementById('speed');
+document.getElementById('depth-value').textContent=depth;
+document.getElementById('depth-slider-value').textContent=depth;
+document.getElementById('scale-value').textContent=scale*100+'%';
+document.getElementById('speed-value').textContent=rotationSpeed*100;
+document.getElementById('toggle-rotation').addEventListener('click',()=>{autoRotate=!autoRotate;document.getElementById('rotation-status').textContent=autoRotate?'Активно':'Пауза';document.getElementById('toggle-rotation').textContent=autoRotate?'Пауза вращения':'Возобновить';});
+document.getElementById('reset').addEventListener('click',()=>{angles=new Array(DIMENSIONS-1).fill(0);planeNames.forEach((name,i)=>{sliders[name].value=0;angleValues[name].textContent='0°';});updateRotationMatrix();});
+sliders.depth.addEventListener('input',updateFromSliders);
+sliders.scale.addEventListener('input',updateFromSliders);
+sliders.speed.addEventListener('input',updateFromSliders);
+function updateFromSliders(){
+planeNames.forEach((name,i)=>{angles[i]=parseInt(sliders[name].value)*Math.PI/180;angleValues[name].textContent=sliders[name].value+'°';});
+scale=parseInt(sliders.scale.value)/100;
+depth=parseInt(sliders.depth.value);
+rotationSpeed=parseInt(sliders.speed.value)/10000;
+document.getElementById('depth-value').textContent=depth;
+document.getElementById('depth-slider-value').textContent=depth;
+document.getElementById('scale-value').textContent=scale*100+'%';
+document.getElementById('speed-value').textContent=rotationSpeed*100;
+updateRotationMatrix();
+generatePoints();
+}
+window.sliders=sliders;
+window.angleValues=angleValues;
+}
+
+function createIdentityMatrix(n){let m=[];for(let i=0;i<n;i++){m[i]=[];for(let j=0;j<n;j++)m[i][j]=i===j?1:0;}return m;}
+
+function multiplyMatrices(a,b){let r=[];for(let i=0;i<a.length;i++){r[i]=[];for(let j=0;j<b[0].length;j++){let sum=0;for(let k=0;k<a[0].length;k++)sum+=a[i][k]*b[k][j];r[i][j]=sum;}}return r;}
+
+function createRotationMatrix(plane,angle){
+let m=createIdentityMatrix(DIMENSIONS);
+let [i,j]=plane;
+let c=Math.cos(angle),s=Math.sin(angle);
+m[i][i]=c;m[i][j]=-s;m[j][i]=s;m[j][j]=c;
+return m;
+}
+
+function updateRotationMatrix(){
+let m=createIdentityMatrix(DIMENSIONS);
+const planes=[[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,2],[2,3],[3,4],[4,5],[5,6]];
+for(let i=0;i<Math.min(angles.length,planes.length);i++)m=multiplyMatrices(m,createRotationMatrix(planes[i],angles[i]));
+rotationMatrix=m;
+}
+
+function generatePoints(){
+points=[];
+let vertices=[];
+for(let i=0;i<=DIMENSIONS;i++){
+let v=new Array(DIMENSIONS).fill(0);
+if(i>0)v[i-1]=1;
+vertices.push(v);
+}
+let point=vertices[0].map(()=>Math.random());
+for(let i=0;i<Math.pow(3,depth+3);i++){
+let vertex=vertices[Math.floor(Math.random()*vertices.length)];
+for(let j=0;j<DIMENSIONS;j++)point[j]=(point[j]+vertex[j])/2;
+if(i>10)points.push([...point]);
+}
+document.getElementById('points-value').textContent=points.length;
+}
+
+function projectPoint(point){
+let projected=[0,0];
+for(let i=0;i<DIMENSIONS;i++){
+projected[0]+=point[i]*rotationMatrix[0][i];
+projected[1]+=point[i]*rotationMatrix[1][i];
+}
+return projected;
+}
+
+function draw(){
+ctx.fillStyle='rgba(0,0,0,0.1)';
+ctx.fillRect(0,0,width,height);
+if(autoRotate){
+for(let i=0;i<angles.length;i++){
+angles[i]+=rotationSpeed*(0.5+Math.sin(i*0.5)*0.3);
+const planeNames=['xy','xz','xw','xv','xu','xt'];
+if(i<planeNames.length&&sliders[planeNames[i]]){
+sliders[planeNames[i]].value=(angles[i]*180/Math.PI)%360;
+if(angleValues[planeNames[i]])angleValues[planeNames[i]].textContent=Math.round(angles[i]*180/Math.PI)%360+'°';
+}
+}
+updateRotationMatrix();
+}
+let centerX=width/2,centerY=height/2;
+let drawScale=Math.min(width,height)*0.25*scale;
+ctx.fillStyle='#4af';
+points.forEach(p=>{
+let projected=projectPoint(p);
+let x=centerX+projected[0]*drawScale;
+let y=centerY+projected[1]*drawScale;
+if(x>=0&&x<=width&&y>=0&&y<=height){
+ctx.beginPath();
+ctx.arc(x,y,1.2,0,Math.PI*2);
+ctx.fill();
+}
+});
+requestAnimationFrame(draw);
+}
+
+function init(){resizeCanvas();initControls();updateRotationMatrix();draw();}
+window.onload=init;
+</script>
+</body>
+</html>
